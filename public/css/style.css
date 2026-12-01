@@ -9246,9 +9246,12 @@ html.rk-no-loader #loader {
   animation: none;
 }
 
+/* Keep the old navbar showing underneath the new one for the whole
+   transition (instead of hiding it), so there is never a frame where the
+   navbar is missing while the new page's navbar/logo is still painting. */
 ::view-transition-old(rk-navbar),
 ::view-transition-old(rk-whatsapp) {
-  display: none;
+  animation: none;
 }
 
 ::view-transition-old(root) {

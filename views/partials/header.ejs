@@ -27,7 +27,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <noscript><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
   <%# Icons are decorative: load Font Awesome without blocking first paint %>
-  <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
   <link rel="preload" href="/images/logo_1-navbar.webp" as="image" fetchpriority="high">
   <% if (typeof currentPage !== 'undefined' && currentPage === 'home') { %>
@@ -67,6 +66,21 @@
       document.write('<link rel="stylesheet" href="' + FONTS + '">');
     }
 
+    /* Font Awesome (navbar home icon etc.). Same idea: background on first
+       open, normal (already cached) load on page clicks so the icons are
+       there in the very first frame of the new page. */
+    var FA = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css';
+    if (show) {
+      var fa = document.createElement('link');
+      fa.rel = 'preload';
+      fa.as = 'style';
+      fa.href = FA;
+      fa.onload = function () { this.onload = null; this.rel = 'stylesheet'; };
+      document.head.appendChild(fa);
+    } else {
+      document.write('<link rel="stylesheet" href="' + FA + '">');
+    }
+
     /* Smooth page-to-page transition.
        Chrome/Edge/Safari 18+ do it natively with CSS view transitions (see
        style.css). Other browsers (Firefox, older Safari) get the same look
@@ -92,7 +106,9 @@
     });
   })();
   </script>
-  <link rel="stylesheet" href="/css/style.css?v=61">
+  <link rel="stylesheet" href="/css/style.css?v=62">
+  <%# Don't paint the new page (or snapshot it for the page transition) until the navbar is in the DOM %>
+  <link rel="expect" href="#navbar" blocking="render">
   <link rel="icon" type="image/png" sizes="512x512" href="/images/rk-favicon.png">
   <%# Prerender internal pages on hover/touch so clicking feels instant (Chromium); ignored elsewhere %>
   <script type="speculationrules">
@@ -217,7 +233,7 @@
     <div class="container nav-container">
       <a href="/" class="nav-logo" aria-label="Royal Klense Home">
         <div class="nav-brand-block">
-          <img src="/images/logo_1-navbar.webp" alt="Royal Klense" class="logo-icon-img">
+          <img src="/images/logo_1-navbar.webp" alt="Royal Klense" class="logo-icon-img" fetchpriority="high" decoding="sync">
         </div>
       </a>
       <a href="/" class="nav-home-icon" aria-label="Home"><i class="fas fa-home"></i></a>
