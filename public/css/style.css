@@ -1109,7 +1109,6 @@ body:not(.rk-leaving):not(.rk-reveal)>*:not(#loader):not(script) {
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
   transition: box-shadow 0.35s var(--ease-out-expo), border-color 0.35s var(--ease-out-expo);
   border-bottom: 1px solid rgba(201, 162, 39, 0.06);
-  view-transition-name: site-navbar;
 }
 
 .navbar.scrolled {
@@ -9206,15 +9205,21 @@ img:hover {
    PERFORMANCE / SMOOTH NAVIGATION
    ============================================= */
 
-/* The full-screen loader is no longer shown; make sure its infinite
-   animations can never keep running in the background. */
-#loader,
-.loader.hidden {
+/* No scrolling underneath the loader while it is up */
+html.rk-loading,
+html.rk-loading body {
+  overflow: hidden !important;
+}
+
+/* Once the loader has faded out, remove it completely so its infinite
+   ring/particle animations stop using the GPU. */
+.loader.gone,
+html.rk-no-loader #loader {
   display: none !important;
 }
 
 /* Native cross-page transition (Chrome/Edge 126+, Safari 18.2+): the old
-   page fades out while the new one fades in, and the navbar stays put.
+   page cross-fades into the next page's loader instead of a white flash.
    Browsers without support simply navigate normally. */
 @view-transition {
   navigation: auto;
@@ -9224,10 +9229,6 @@ img:hover {
 ::view-transition-new(root) {
   animation-duration: 0.22s;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-::view-transition-group(site-navbar) {
-  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
