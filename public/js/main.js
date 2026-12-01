@@ -81,7 +81,11 @@ const siteData = {
     { code: 'K16', name: 'Fabric Conditioner', flavor: 'Bluestar', category: 'cleansers', image: '/images/cleansers/K16_Fabric%20Conditioner_Bluestar.png', desc: 'Blue star variant of fabric conditioner delivering a fresh finish with softening benefits.', dilution: 'Use as recommended on the product label or dosing instructions.' }
   ]
 };
-siteData.catalog.forEach(function(p) { p.backImage = '/images/back_of product.png'; });
+siteData.catalog.forEach(function(p) {
+  p.image = p.image.replace(/\.png$/i, '.webp');
+  p.thumb = p.image.replace(/\.webp$/i, '-sm.webp');
+  p.backImage = '/images/back_of%20product.webp';
+});
 
 function getProductApplicationArea(p) {
   const code = (p && p.code ? p.code.toUpperCase() : '').trim();
@@ -222,11 +226,11 @@ function loadProductCatalog() {
       parseInt(a.p.code.replace(/\D/g, ''), 10) - parseInt(b.p.code.replace(/\D/g, ''), 10)
     );
 
-  grid.innerHTML = sorted.map(({ p, i }) => `
+  grid.innerHTML = sorted.map(({ p, i }, pos) => `
       <div class="product-card${p.code === 'K2' && p.flavor === 'French Rose' ? ' product-card--french-rose' : ''}" data-index="${i}" data-category="${p.category}">
         <div class="product-card-media">
           <span class="product-card-k-badge" aria-hidden="true">${p.code}</span>
-          <img class="product-card-img" src="${p.image}" alt="${p.name}" loading="${i < 6 ? 'eager' : 'lazy'}" decoding="async" fetchpriority="${i < 6 ? 'high' : 'auto'}">
+          <img class="product-card-img" src="${p.thumb}" srcset="${p.thumb} 480w, ${p.image} 1000w" sizes="(max-width: 600px) 50vw, 33vw" alt="${p.name}" loading="${pos < 8 ? 'eager' : 'lazy'}" decoding="async" fetchpriority="${pos < 4 ? 'high' : 'auto'}">
           <div class="product-card-img-shine"></div>
         </div>
         <div class="product-card-body">
@@ -573,16 +577,18 @@ function setupScrollReveal() {
 
 function setupParallax() {
   if (window.innerWidth < 768) return;
-  const hero = document.querySelector('.hero');
+  const heroContent = document.querySelector('.hero-content');
+  const heroStats = document.querySelector('.hero-stats');
+  const heroGeometric = document.querySelector('.hero-geometric');
+  if (!heroContent && !heroStats && !heroGeometric) return;
   let ticking = false;
 
   window.addEventListener('scroll', () => {
     if (!ticking) {
       window.requestAnimationFrame(() => {
         const scrolled = window.scrollY;
-        const heroContent = document.querySelector('.hero-content');
-        const heroStats = document.querySelector('.hero-stats');
-        const heroGeometric = document.querySelector('.hero-geometric');
+        // Nothing to animate once the hero is off-screen
+        if (scrolled > window.innerHeight * 1.2) { ticking = false; return; }
 
         if (heroContent && scrolled < window.innerHeight) {
           heroContent.style.transform = `translateY(${scrolled * 0.15}px)`;
@@ -1582,11 +1588,21 @@ function setupHeroVideo() {
     });
   }
 
+  // Start offset comes from the "#t=1" media fragment on the src, so no
+  // mid-playback seek (which stalled the video until that range buffered).
   function seekAfterPlay() {
     if (played) return;
     played = true;
-    video.currentTime = START_SEC;
     showVideo();
+  }
+
+  // Stop decoding while the hero is off-screen so scrolling stays smooth.
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (entries) {
+      var visible = entries[0] && entries[0].isIntersecting;
+      if (visible) { if (video.paused) doPlay(); }
+      else if (!video.paused) video.pause();
+    }, { threshold: 0 }).observe(video);
   }
 
   function tryPlayWhenReady() {
@@ -1880,12 +1896,20 @@ function setupScrollProgress() {
   bar.className = 'scroll-progress-3d';
   document.body.appendChild(bar);
 
+  const h = document.documentElement;
+  let maxScroll = 1;
+  let ticking = false;
+  const measure = () => { maxScroll = Math.max(1, h.scrollHeight - h.clientHeight); };
+  measure();
+  window.addEventListener('resize', measure, { passive: true });
+  if ('ResizeObserver' in window) new ResizeObserver(measure).observe(document.body);
   window.addEventListener('scroll', () => {
-    const h = document.documentElement;
-    const scrollTop = h.scrollTop || document.body.scrollTop;
-    const scrollHeight = h.scrollHeight - h.clientHeight;
-    const progress = (scrollTop / scrollHeight);
-    bar.style.transform = 'scaleX(' + progress + ')';
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      bar.style.transform = 'scaleX(' + Math.min(1, window.scrollY / maxScroll) + ')';
+      ticking = false;
+    });
   }, { passive: true });
 }
 
@@ -1935,19 +1959,23 @@ function setupHero3DDepth() {
 }
 
 function setupScroll3DParallax() {
+  const geos = document.querySelectorAll('.hero-geometric, .geo-ring, .geo-cube');
+  const stats = document.querySelectorAll('.hero-stats .hero-stat');
+  if (!geos.length && !stats.length) return;
   let ticking = false;
 
   window.addEventListener('scroll', () => {
     if (!ticking) {
       window.requestAnimationFrame(() => {
         const sy = window.scrollY;
+        if (sy > window.innerHeight * 1.5) { ticking = false; return; }
 
-        document.querySelectorAll('.hero-geometric, .geo-ring, .geo-cube').forEach(el => {
+        geos.forEach(el => {
           const rate = 0.05;
           el.style.transform = `translateY(${sy * rate}px) rotate(${sy * 0.015}deg) scale(${1 + sy * 0.0003})`;
         });
 
-        document.querySelectorAll('.hero-stats .hero-stat').forEach((stat, i) => {
+        stats.forEach((stat, i) => {
           const rate = 0.03 + (i * 0.01);
           stat.style.transform = `translateY(${sy * rate}px)`;
         });
@@ -2113,9 +2141,6 @@ function runDeferredEffects() {
   }, 80);
 }
 
-const LOADER_MIN_MS = 3100;
-const LOADER_MAX_MS = 1500;
-
 function bindCtaButtons() {
   document.querySelector('.cta .btn-primary')?.addEventListener('click', (e) => {
     if (e.currentTarget.getAttribute('onclick')) return;
@@ -2129,68 +2154,6 @@ function bindCtaButtons() {
     openContactModal();
   });
 }
-
-function hideLoader() {
-  const loader = document.getElementById('loader');
-  if (!loader || loader.classList.contains('hidden')) return;
-
-  loader.classList.add('exiting');
-  loader.setAttribute('aria-hidden', 'true');
-
-  animateTextReveal();
-  setupScrollTextReveal();
-  setTimeout(() => {
-    loader.classList.add('hidden');
-    document.body.classList.add('rk-reveal');
-    document.body.classList.remove('is-loading');
-    document.body.style.overflow = '';
-    setTimeout(function() {
-      document.body.classList.remove('rk-reveal');
-    }, 550);
-    if (!window.location.hash) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    }
-    requestAnimationFrame(() => {
-      runDeferredEffects();
-      scrollToHash();
-    });
-  }, 600);
-}
-
-let loaderFinished = false;
-
-function finishLoading() {
-  if (loaderFinished) return;
-  loaderFinished = true;
-
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const minMs = reduceMotion ? 200 : LOADER_MIN_MS;
-  const elapsed = performance.now() - (window.__pageLoadStart || 0);
-  const remaining = Math.max(0, minMs - elapsed);
-  setTimeout(hideLoader, remaining);
-}
-
-var rkTextIdx = 0;
-
-function revealText(el, idx) {
-  if (el.classList.contains('rk-revealed')) return;
-  el.classList.add('rk-revealed');
-  var isShort = (el.textContent || '').trim().length < 60;
-  el.classList.add(isShort ? 'rk-text-reveal' : 'rk-text-fade');
-  el.style.animationDelay = ((idx || rkTextIdx++) * 20) + 'ms';
-}
-
-function animateTextReveal() {
-  rkTextIdx = 0;
-  document.querySelectorAll(
-    '.hero-title, .hero-subtitle, .section-title, .section-tag, .section-desc, ' +
-    '.nav-link, .nav-logo, .cta-title, .cta-text, ' +
-    '.page-hero .section-title, .page-hero .section-tag, .page-hero .section-desc, ' +
-    '.about-text'
-  ).forEach(function(el) { revealText(el); });
-}
-
-function setupScrollTextReveal() {}
 
 function setupFaqAccordion() {
   document.querySelectorAll('.faq-question').forEach(function(q) {
@@ -2253,47 +2216,29 @@ async function handleFeedback(e) {
 }
 
 function init() {
-  var isFast = document.documentElement.classList.contains('rk-fast');
-
-  if (isFast) {
-    loadPageContent();
-    setupNavbar();
-    setupModal();
-    setupHeroVideo();
-    bindCtaButtons();
-    setupFaqAccordion();
-    animateTextReveal();
-    setupScrollTextReveal();
-    requestAnimationFrame(function() {
-      runDeferredEffects();
-      scrollToHash();
-    });
-    setTimeout(function() {
-      document.body.classList.remove('is-loading');
-      document.body.style.overflow = '';
-    }, 480);
-    return;
-  }
-
-  window.__pageLoadStart = performance.now();
-
-  document.body.classList.add('is-loading');
-  document.body.style.overflow = 'hidden';
-
+  // Build the page (product grids etc.) right away, even while being
+  // prerendered, so images are already fetched when the user clicks.
   loadPageContent();
   setupNavbar();
   setupModal();
-  setupHeroVideo();
   bindCtaButtons();
   setupFaqAccordion();
 
-  if (document.readyState === 'complete') {
-    finishLoading();
-  } else {
-    window.addEventListener('load', finishLoading, { once: true });
-  }
+  // Animations, counters, video and timers wait until the page is actually
+  // shown, otherwise they would run invisibly inside a prerendered page.
+  whenVisible(function() {
+    setupHeroVideo();
+    scrollToHash();
+    requestAnimationFrame(runDeferredEffects);
+  });
+}
 
-  setTimeout(finishLoading, LOADER_MAX_MS);
+function whenVisible(fn) {
+  if (document.prerendering) {
+    document.addEventListener('prerenderingchange', fn, { once: true });
+  } else {
+    fn();
+  }
 }
 
 document.addEventListener('DOMContentLoaded', init);

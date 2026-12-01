@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const multer = require('multer');
+const compression = require('compression');
 require('dotenv').config();
 
 const { getWaMeLink, sendWhatsApp } = require('./whatsapp');
@@ -30,20 +31,15 @@ const SITE_URL = process.env.SITE_URL || 'https://royalklense.com';
 app.set('trust proxy', true);
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+// Compile EJS templates once instead of on every request (Express only does
+// this automatically when NODE_ENV=production).
+app.set('view cache', true);
 app.locals.siteUrl = SITE_URL;
 
+app.use(compression());
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-
-app.use((req, res, next) => {
-  if (req.method === 'GET' && !req.path.startsWith('/api')) {
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.set('Pragma', 'no-cache');
-    res.set('Expires', '0');
-  }
-  next();
-});
 
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain; charset=utf-8');
@@ -80,7 +76,18 @@ app.get('/sitemap.xml', (req, res) => {
   res.send(xml);
 });
 
-app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+// Static assets: images/video/fonts rarely change, so let browsers keep them
+// for 30 days; CSS/JS are cache-busted with ?v= in the templates.
+const LONG_CACHE = /\.(webp|avif|png|jpe?g|gif|svg|ico|mp4|webm|woff2?|pdf)$/i;
+app.use(express.static(path.join(__dirname, 'public'), {
+  index: false,
+  maxAge: '1d',
+  setHeaders(res, filePath) {
+    if (LONG_CACHE.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
+    }
+  }
+}));
 app.use('/images', express.static(path.join(__dirname, 'images')));
 app.use('/image2', express.static(path.join(__dirname, 'image2')));
 
@@ -534,6 +541,7 @@ function renderPage(res, page, view) {
   meta.ogUrl = canonical;
   meta.image = meta.image || `${SITE_URL}/images/logo.png`;
   meta.schema = buildLocalBusinessSchema();
+  res.set('Cache-Control', 'no-cache');
   res.render(view, meta);
 }
 
@@ -580,6 +588,7 @@ function renderServicePage(res, pageKey) {
     description: meta.description,
     areaServed: ['India', 'Tamil Nadu', 'South India']
   };
+  res.set('Cache-Control', 'no-cache');
   res.render('service', meta);
 }
 
@@ -619,6 +628,7 @@ function renderCityPage(res, cityKey) {
     description: `Royal Klense is a trusted cleaning chemicals supplier in ${meta.city} for hotels, hospitals, and industrial facilities.`,
     areaServed: [meta.city, 'Tamil Nadu', 'India']
   };
+  res.set('Cache-Control', 'no-cache');
   res.render('city', meta);
 }
 
@@ -679,7 +689,10 @@ app.get('/hotel-cleaning-chemicals-india', (req, res) => res.redirect(301, '/hot
 app.get('/industrial-cleaning-products-india', (req, res) => res.redirect(301, '/industrial-cleaning-products'));
 
 app.get('*', (req, res) => {
-  res.status(404).redirect('/');
+  // Missing files (images, scripts, etc.) get a cheap 404 instead of a
+  // redirect that makes the server render the whole homepage.
+  if (path.extname(req.path)) return res.status(404).end();
+  res.redirect('/');
 });
 
 app.use((err, req, res, next) => {
