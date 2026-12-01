@@ -36,7 +36,8 @@ app.set('views', path.join(__dirname, 'views'));
 app.set('view cache', true);
 app.locals.siteUrl = SITE_URL;
 
-app.use(compression());
+// Vercel already compresses at its edge; only compress when self-hosted.
+if (!process.env.VERCEL) app.use(compression());
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -534,6 +535,15 @@ function buildLocalBusinessSchema() {
   };
 }
 
+// Pages have no per-visitor content, so let Vercel's edge (Mumbai) serve
+// them from cache: no serverless cold start and no trip to the function on
+// each visit. Every new deployment clears this cache automatically.
+// Browsers still re-check each time (max-age=0) so updates show at once.
+function setPageCache(res) {
+  res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  res.set('Vercel-CDN-Cache-Control', 'max-age=86400, stale-while-revalidate=604800');
+}
+
 function renderPage(res, page, view) {
   const meta = { ...pageMeta[page], currentPage: page };
   const canonical = meta.canonical && meta.canonical.startsWith('http') ? meta.canonical : `${SITE_URL}${meta.canonical || '/'}`;
@@ -541,7 +551,7 @@ function renderPage(res, page, view) {
   meta.ogUrl = canonical;
   meta.image = meta.image || `${SITE_URL}/images/logo.png`;
   meta.schema = buildLocalBusinessSchema();
-  res.set('Cache-Control', 'no-cache');
+  setPageCache(res);
   res.render(view, meta);
 }
 
@@ -588,7 +598,7 @@ function renderServicePage(res, pageKey) {
     description: meta.description,
     areaServed: ['India', 'Tamil Nadu', 'South India']
   };
-  res.set('Cache-Control', 'no-cache');
+  setPageCache(res);
   res.render('service', meta);
 }
 
@@ -628,7 +638,7 @@ function renderCityPage(res, cityKey) {
     description: `Royal Klense is a trusted cleaning chemicals supplier in ${meta.city} for hotels, hospitals, and industrial facilities.`,
     areaServed: [meta.city, 'Tamil Nadu', 'India']
   };
-  res.set('Cache-Control', 'no-cache');
+  setPageCache(res);
   res.render('city', meta);
 }
 

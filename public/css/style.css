@@ -9218,23 +9218,64 @@ html.rk-no-loader #loader {
   display: none !important;
 }
 
-/* Native cross-page transition (Chrome/Edge 126+, Safari 18.2+): the old
-   page cross-fades into the next page's loader instead of a white flash.
-   Browsers without support simply navigate normally. */
+/* ---------- Smooth page-to-page transition ----------
+   The old page eases out (fade + slight lift) while the new page glides in
+   from below. The navbar and WhatsApp button stay perfectly still, so only
+   the content moves. */
+
+@keyframes rk-page-out {
+  to { opacity: 0; transform: translateY(-16px) scale(0.985); }
+}
+
+@keyframes rk-page-in {
+  from { opacity: 0; transform: translateY(24px); }
+}
+
+/* 1) Native: Chrome/Edge 126+, Safari 18.2+ (no white flash between pages) */
 @view-transition {
   navigation: auto;
 }
 
-::view-transition-old(root),
+.navbar { view-transition-name: rk-navbar; }
+.whatsapp-float { view-transition-name: rk-whatsapp; }
+
+::view-transition-group(rk-navbar),
+::view-transition-group(rk-whatsapp),
+::view-transition-new(rk-navbar),
+::view-transition-new(rk-whatsapp) {
+  animation: none;
+}
+
+::view-transition-old(rk-navbar),
+::view-transition-old(rk-whatsapp) {
+  display: none;
+}
+
+::view-transition-old(root) {
+  animation: rk-page-out 0.28s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
 ::view-transition-new(root) {
-  animation-duration: 0.22s;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation: rk-page-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+/* 2) Fallback for other browsers (driven by the script in header.ejs) */
+html.rk-vt-fallback.rk-no-loader .page-3d-wrap {
+  animation: rk-page-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+html.rk-vt-fallback.rk-leaving .page-3d-wrap {
+  opacity: 0;
+  transform: translateY(-16px) scale(0.985);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
-  ::view-transition-new(*) {
+  ::view-transition-new(*),
+  html.rk-vt-fallback .page-3d-wrap {
     animation: none !important;
+    transition: none !important;
   }
 }
