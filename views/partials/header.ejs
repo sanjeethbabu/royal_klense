@@ -25,7 +25,7 @@
   <% } %>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
   <%# Icons are decorative: load Font Awesome without blocking first paint %>
   <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
@@ -46,14 +46,53 @@
       show = isReload || !visited;
       sessionStorage.setItem('rk-visited', '1');
     } catch (e) {}
+    var h = document.documentElement;
     if (!show) {
-      var h = document.documentElement;
       h.classList.remove('rk-loading');
       h.classList.add('rk-no-loader');
     }
+
+    /* Google Fonts. When the loader shows (first open / refresh), load them
+       in the background so the loader appears instantly instead of waiting
+       on Google's servers; they finish while the loader is on screen.
+       On page clicks they are already cached, so load them normally to
+       avoid any font flicker during the page transition. */
+    var FONTS = 'https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Open+Sans:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap';
+    if (show) {
+      var f = document.createElement('link');
+      f.rel = 'stylesheet';
+      f.href = FONTS;
+      document.head.appendChild(f);
+    } else {
+      document.write('<link rel="stylesheet" href="' + FONTS + '">');
+    }
+
+    /* Smooth page-to-page transition.
+       Chrome/Edge/Safari 18+ do it natively with CSS view transitions (see
+       style.css). Other browsers (Firefox, older Safari) get the same look
+       here: fade the page out on click, fade the next one in on arrival. */
+    if ('PageRevealEvent' in window) return;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    h.classList.add('rk-vt-fallback');
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a || a.target || a.hasAttribute('download') || a.getAttribute('onclick')) return;
+      var href = a.getAttribute('href');
+      if (!href || href.charAt(0) === '#' || /^(mailto:|tel:|javascript:)/i.test(href)) return;
+      if (a.origin !== location.origin || /\.[a-z0-9]+$/i.test(a.pathname)) return;
+      if (a.pathname === location.pathname && a.search === location.search) return;
+      e.preventDefault();
+      h.classList.add('rk-leaving');
+      setTimeout(function () { location.href = a.href; }, 200);
+    });
+    // Coming back with the Back button: undo the fade-out
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted) h.classList.remove('rk-leaving');
+    });
   })();
   </script>
-  <link rel="stylesheet" href="/css/style.css?v=60">
+  <link rel="stylesheet" href="/css/style.css?v=61">
   <link rel="icon" type="image/png" sizes="512x512" href="/images/rk-favicon.png">
   <%# Prerender internal pages on hover/touch so clicking feels instant (Chromium); ignored elsewhere %>
   <script type="speculationrules">
@@ -151,8 +190,9 @@
       v.addEventListener('error', ready, { once: true });
     }
     function begin() {
-      // Normal load: count from navigation start. Prerendered: from when shown.
-      startedAt = window.__rkPrerendered ? performance.now() : 0;
+      // Count the 3 seconds from when the loader is actually on screen, not
+      // from the click — otherwise a slow network eats into the loader time.
+      startedAt = performance.now();
       setTimeout(hide, MAX_MS);
       if (isHome) {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', waitForVideo, { once: true });
