@@ -125,7 +125,7 @@ body:not(.is-loading)>*:not(#loader):not(script) {
 }
 
 body:not(.rk-leaving):not(.rk-reveal)>*:not(#loader):not(script) {
-  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s ease;
+  transition: opacity 0.16s ease, visibility 0.16s ease;
 }
 
 .container {
@@ -318,7 +318,7 @@ body:not(.rk-leaving):not(.rk-reveal)>*:not(#loader):not(script) {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.4s ease, visibility 0.4s ease;
+  transition: opacity 0.18s ease, visibility 0.18s ease;
 }
 
 .loader.exiting .loader-content {
@@ -1104,17 +1104,16 @@ body:not(.rk-leaving):not(.rk-reveal)>*:not(#loader):not(script) {
   z-index: 1000;
   padding: 2px 0;
   background: #fff;
-  backdrop-filter: blur(14px) saturate(1.3);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  /* background is opaque, so a backdrop blur is invisible but costs a
+     full-width blur on every scroll frame; removed for smooth scrolling */
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
-  transition: all 0.35s var(--ease-out-expo);
+  transition: box-shadow 0.35s var(--ease-out-expo), border-color 0.35s var(--ease-out-expo);
   border-bottom: 1px solid rgba(201, 162, 39, 0.06);
+  view-transition-name: site-navbar;
 }
 
 .navbar.scrolled {
   background: #fff;
-  backdrop-filter: blur(8px) saturate(1.4);
-  -webkit-backdrop-filter: blur(8px) saturate(1.4);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04), 0 8px 40px rgba(0, 0, 0, 0.05);
   padding: 2px 0;
   border-bottom-color: rgba(201, 162, 39, 0.12);
@@ -7271,9 +7270,7 @@ img:hover {
   position: sticky;
   top: 80px;
   z-index: 100;
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(14px) saturate(1.3);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  background: rgba(255, 255, 255, 0.97);
   border-bottom: 1px solid var(--light-gray);
   transition: box-shadow 0.3s ease;
 }
@@ -9204,3 +9201,39 @@ img:hover {
   }
 }
 
+
+/* =============================================
+   PERFORMANCE / SMOOTH NAVIGATION
+   ============================================= */
+
+/* The full-screen loader is no longer shown; make sure its infinite
+   animations can never keep running in the background. */
+#loader,
+.loader.hidden {
+  display: none !important;
+}
+
+/* Native cross-page transition (Chrome/Edge 126+, Safari 18.2+): the old
+   page fades out while the new one fades in, and the navbar stays put.
+   Browsers without support simply navigate normally. */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-group(site-navbar) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
