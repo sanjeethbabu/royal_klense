@@ -1552,7 +1552,7 @@ function scrollToHash() {
 function setupHeroVideo() {
   var video = document.getElementById('heroVideo');
   if (!video) return;
-  var START_SEC = 1;
+  var START_SEC = 0; // the video file is already trimmed to its start point
   var played = false;
   var fallbackShown = false;
 
@@ -2224,10 +2224,12 @@ function init() {
   bindCtaButtons();
   setupFaqAccordion();
 
-  // Animations, counters, video and timers wait until the page is actually
-  // shown, otherwise they would run invisibly inside a prerendered page.
-  whenVisible(function() {
-    setupHeroVideo();
+  // The loader (in header.ejs) waits for the hero video, so wire it up now.
+  whenVisible(setupHeroVideo);
+
+  // Reveal animations and counters start as the loader lifts, so they are
+  // actually seen instead of playing invisibly underneath it.
+  whenLoaderDone(function() {
     scrollToHash();
     requestAnimationFrame(runDeferredEffects);
   });
@@ -2239,6 +2241,11 @@ function whenVisible(fn) {
   } else {
     fn();
   }
+}
+
+function whenLoaderDone(fn) {
+  if (window.__rkLoaded || !document.getElementById('loader')) fn();
+  else document.addEventListener('rk:loaded', fn, { once: true });
 }
 
 document.addEventListener('DOMContentLoaded', init);

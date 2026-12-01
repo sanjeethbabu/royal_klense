@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="rk-loading">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -30,7 +30,30 @@
   <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
   <link rel="preload" href="/images/logo_1-navbar.webp" as="image" fetchpriority="high">
-  <link rel="stylesheet" href="/css/style.css?v=58">
+  <% if (typeof currentPage !== 'undefined' && currentPage === 'home') { %>
+  <link rel="preload" href="/video/hero-poster.webp" as="image" fetchpriority="high">
+  <% } %>
+  <script>
+  /* Loader only on first opening the site (new visit) or a refresh.
+     Moving between pages inside the site skips it. Decided here in <head>
+     so the loader is never painted on internal page changes. */
+  (function () {
+    var show = true;
+    try {
+      var nav = performance.getEntriesByType('navigation')[0];
+      var isReload = nav && nav.type === 'reload';
+      var visited = sessionStorage.getItem('rk-visited') === '1';
+      show = isReload || !visited;
+      sessionStorage.setItem('rk-visited', '1');
+    } catch (e) {}
+    if (!show) {
+      var h = document.documentElement;
+      h.classList.remove('rk-loading');
+      h.classList.add('rk-no-loader');
+    }
+  })();
+  </script>
+  <link rel="stylesheet" href="/css/style.css?v=60">
   <link rel="icon" type="image/png" sizes="512x512" href="/images/rk-favicon.png">
   <%# Prerender internal pages on hover/touch so clicking feels instant (Chromium); ignored elsewhere %>
   <script type="speculationrules">
@@ -48,6 +71,107 @@
   </script>
 </head>
 <body data-page="<%= typeof currentPage !== 'undefined' ? currentPage : 'home' %>">
+
+  <div id="loader" class="loader" aria-hidden="false" aria-label="Loading">
+    <div class="loader-bg"></div>
+    <div class="loader-particles">
+      <div class="particle p1"></div>
+      <div class="particle p2"></div>
+      <div class="particle p3"></div>
+      <div class="particle p4"></div>
+      <div class="particle p5"></div>
+      <div class="particle p6"></div>
+      <div class="particle p7"></div>
+      <div class="particle p8"></div>
+    </div>
+    <div class="loader-shine"></div>
+    <div class="loader-content">
+      <div class="loader-logo-wrapper">
+        <div class="loader-ring loader-ring-1"></div>
+        <div class="loader-ring loader-ring-2"></div>
+        <div class="loader-ring loader-ring-3"></div>
+        <div class="loader-brand-icon">
+          <img src="/images/logo_1-navbar.webp" alt="Royal Klense">
+        </div>
+      </div>
+    </div>
+    <div class="loader-footer">
+      <span class="loader-footer-text">Powered by</span>
+      <div class="loader-footer-logos">
+        <img src="/images/vc_logo.webp" alt="VC Logo" class="loader-footer-logo">
+      </div>
+    </div>
+  </div>
+  <script>
+  /* Loader shown on every page load / refresh / link click.
+     The page renders underneath it; it lifts once the page is ready —
+     on the home page only after the hero video is actually playing, so the
+     video is already running when the loader disappears. MAX_MS guarantees
+     it can never get stuck on a slow connection. */
+  (function () {
+    var html = document.documentElement;
+    var loader = document.getElementById('loader');
+    var isHome = document.body.getAttribute('data-page') === 'home';
+    var MIN_MS = 3000;                 // loader is always shown for 3 seconds
+    var MAX_MS = isHome ? 5000 : 3000; // never longer than this, even on slow networks
+    var startedAt = 0, done = false;
+
+    // Internal page change: no loader, start the page straight away.
+    if (html.classList.contains('rk-no-loader')) {
+      loader.classList.add('gone');
+      loader.setAttribute('aria-hidden', 'true');
+      window.__rkLoaded = true;
+      return;
+    }
+
+    function hide() {
+      if (done) return;
+      done = true;
+      loader.classList.add('exiting');
+      loader.setAttribute('aria-hidden', 'true');
+      html.classList.remove('rk-loading');
+      window.__rkLoaded = true;
+      document.dispatchEvent(new Event('rk:loaded'));
+      setTimeout(function () { loader.classList.add('hidden'); }, 300);
+      setTimeout(function () { loader.classList.add('gone'); }, 600);
+    }
+    function ready() {
+      setTimeout(hide, Math.max(0, MIN_MS - (performance.now() - startedAt)));
+    }
+    function waitForVideo() {
+      var v = document.getElementById('heroVideo');
+      if (!v) return ready();
+      if (!v.paused && v.readyState >= 3) return ready();
+      v.addEventListener('playing', ready, { once: true });
+      // Autoplay blocked (e.g. iOS Low Power Mode): don't hold the loader
+      v.addEventListener('canplay', function () {
+        var p = v.play();
+        if (p && p.then) p.then(ready, ready); else ready();
+      }, { once: true });
+      v.addEventListener('error', ready, { once: true });
+    }
+    function begin() {
+      // Normal load: count from navigation start. Prerendered: from when shown.
+      startedAt = window.__rkPrerendered ? performance.now() : 0;
+      setTimeout(hide, MAX_MS);
+      if (isHome) {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', waitForVideo, { once: true });
+        else waitForVideo();
+      } else if (document.readyState === 'complete') {
+        ready();
+      } else {
+        window.addEventListener('load', ready, { once: true });
+      }
+    }
+    if (document.prerendering) {
+      // Page was prerendered on hover: start the loader when it is shown.
+      window.__rkPrerendered = true;
+      document.addEventListener('prerenderingchange', begin, { once: true });
+    } else {
+      begin();
+    }
+  })();
+  </script>
 
   <nav class="navbar" id="navbar">
     <div class="container nav-container">
